@@ -19,4 +19,15 @@ docker compose down -v --remove-orphans
 5. 由独立管理员将相邻实证段签在 `TIME-728`，合计 72 分钟。
 6. 另一笔 120 分钟超过模型范围，需要填有证据的核签理由才能出单。
 
-模型用 Theil–Sen 同时拟合服务件数和出行距离；每类别不少于 16 条，输入要在支持范围内。只从真实见证段计完整分钟。超出模型参考范围的实际时长需要独立理由。按成员行锁排斥区间重入，并逐段固定估计和凭据。参与者和量测都是虚构。枚举与状态见迁移 010/030 与 `domain/settlement_rules.py`。许可证见 LICENSE。
+模型用 Theil–Sen 同时拟合服务件数和出行距离；每类别不少于 16 条，输入要在支持范围内。只从真实见证段计完整分钟。超出模型参考范围的实际时长需要独立理由。按成员行锁排斥区间重入，并逐段固定估计和凭据。参与者和量测都是虚构。枚举与状态见迁移 010/030/040 与 `domain/settlement_rules.py`。许可证见 LICENSE。
+
+## 估时模型换版
+
+估时模型按服务类别版本化（迁移 040、`domain/modeling.py`）。种子启动时每类用拟合分区建立 1 号基准；参考语料按 `sha256(类别|编码)` 确定性切分，约五分之一为不参与拟合的 holdout 实测样本。
+
+- 管理员收到新参考工时后 `POST /duration-models/{kind}/reviews` 提审候选，作业进入同一队列。
+- worker 用拟合分区重拟合候选，并在同一批 holdout 样本上与受理时的基准对比：基准能估的样本候选一个也不能漏（支持域覆盖 100%），且绝对误差中位数严格下降，两项同时满足才换版。
+- 候选可并发评审；一旦基准被某候选替换，其余在途评审一律置 `superseded` 作废。同一候选语料只能提审一次（唯一约束），已出结论的评审不可重试；仅 `failed`/中断的评审可 `POST /model-reviews/{id}/retry`，同一候选最多生效一次。
+- 评审期间估时照收：估时作业在入队时快照当时基准的 `model_id`，worker 按受理时的版本计算，换版不影响在途作业。
+- `GET /estimates/{id}` 返回 `model_id`、`model_version`、`model_status`，估时载荷内也带 `model_version`。
+- 评审状态：`queued → running → promoted | rejected | failed | superseded`，决策指标（覆盖数、两侧中位数、漏估样本、原因）存于 `model_reviews.metrics`。

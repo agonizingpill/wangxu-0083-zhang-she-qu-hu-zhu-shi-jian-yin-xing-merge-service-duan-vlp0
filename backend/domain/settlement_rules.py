@@ -1,6 +1,6 @@
 """Prohibit overlapping service, duplicate credit, and unseen exceptions."""
 from core.errors import DomainError
-from domain import duration, spans
+from domain import modeling, spans
 
 
 def inspect(conn, member, row, actor):
@@ -8,7 +8,7 @@ def inspect(conn, member, row, actor):
     proof=conn.execute("SELECT * FROM beneficiary_proofs WHERE span=%s",(row.span,)).fetchone()
     if span["member"]!=member or proof is None or actor in {span["filed_by"],proof["recorded_by"]}:
         raise DomainError(409,"Current member, complete receipt and separate coordinator required")
-    model=duration.get(conn,row.estimate)
+    model=modeling.get_estimate(conn,row.estimate)
     if model["span"]!=row.span:
         raise DomainError(409,"Time estimate applies to another service span")
     measured=spans.minutes(span)

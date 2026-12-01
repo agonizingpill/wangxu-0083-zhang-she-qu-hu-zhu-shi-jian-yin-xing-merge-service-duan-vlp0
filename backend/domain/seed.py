@@ -1,4 +1,5 @@
 """Synthetic volunteers and robust-duration references with gross outliers."""
+from domain import modeling
 
 
 def seed(conn):
@@ -16,3 +17,8 @@ def seed(conn):
                     minutes+=150
                 rows.append((f"{kind.upper()}-{i:02}",kind,units,round(distance,3),round(minutes,3)))
         cur.executemany("INSERT INTO reference_spans VALUES(%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING",rows)
+    for kind in modeling.KINDS:
+        if not conn.execute(
+            "SELECT 1 FROM duration_models WHERE kind=%s AND status='active'", (kind,)
+        ).fetchone():
+            modeling.bootstrap(conn, kind)
